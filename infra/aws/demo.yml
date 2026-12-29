@@ -1,0 +1,155 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Clinicflow assessment demo with an EC2 API host and private RDS for PostgreSQL.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  AppSubnetId:
+    Type: AWS::EC2::Subnet::Id
+  DatabaseSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+  RuntimeProfileName:
+    Type: String
+  PostgresVersion:
+    Type: String
+    AllowedPattern: '17\.[0-9]+'
+  DeleteAtUtc:
+    Type: String
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref VpcId
+      GroupDescription: Public HTTP certificate validation and HTTPS for Clinicflow
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+      Tags:
+        - {Key: ClinicflowDemo, Value: !Ref AWS::StackName}
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref VpcId
+      GroupDescription: PostgreSQL from the Clinicflow EC2 host
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !GetAtt AppSecurityGroup.GroupId
+      Tags:
+        - {Key: ClinicflowDemo, Value: !Ref AWS::StackName}
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Ref AWS::StackName
+      DBSubnetGroupDescription: Subnets in two availability zones for the private demo database
+      SubnetIds: !Ref DatabaseSubnetIds
+
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub ${AWS::StackName}/database
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"clinicflow"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Ref AWS::StackName
+      DBName: clinicflow
+      Engine: postgres
+      EngineVersion: !Ref PostgresVersion
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      MasterUsername: clinicflow
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}'
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups: [!GetAtt DatabaseSecurityGroup.GroupId]
+      MultiAZ: false
+      PubliclyAccessible: false
+      DeletionProtection: false
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      AutoMinorVersionUpgrade: true
+
+  ImageRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Ref AWS::StackName
+      EmptyOnDelete: true
+      ImageTagMutability: IMMUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Keep the five latest images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":5},"action":{"type":"expire"}}]}
+
+  AppHost:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref AmiId
+      IamInstanceProfile: !Ref RuntimeProfileName
+      CreditSpecification: {CPUCredits: standard}
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 10
+            Encrypted: true
+            DeleteOnTermination: true
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: false
+          DeleteOnTermination: true
+          GroupSet: [!GetAtt AppSecurityGroup.GroupId]
+          SubnetId: !Ref AppSubnetId
+      Tags:
+        - {Key: Name, Value: !Ref AWS::StackName}
+        - {Key: ClinicflowDemo, Value: !Ref AWS::StackName}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -eu
+          umask 077
+          mkdir -p /etc/clinicflow
+          cat >/etc/clinicflow/config <<'CONFIG'
+          AWS_REGION=${AWS::Region}
+          DATABASE_HOST=${Database.Endpoint.Address}
+          DATABASE_PORT=${Database.Endpoint.Port}
+          DATABASE_SECRET_ARN=${DatabaseSecret}
+          CONFIG
+
+  PublicIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref AppHost
+      Tags:
+        - {Key: ClinicflowDemo, Value: !Ref AWS::StackName}
+
+Outputs:
+  InstanceId:
+    Value: !Ref AppHost
+  RepositoryUri:
+    Value: !GetAtt ImageRepository.RepositoryUri
+  PublicIp:
+    Value: !Ref PublicIp
+  PublicUrl:
+    Value: !Sub https://${PublicIp}
+  DeleteAtUtc:
+    Value: !Ref DeleteAtUtc
