@@ -6,10 +6,11 @@ Parameters:
     Type: String
     Default: clinicflow-demo
     AllowedValues: [clinicflow-demo]
-  GitHubRepository:
+  GitHubSubjectPrefix:
     Type: String
-    Default: reno-vic/Clinicflow
-    AllowedPattern: '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
+    Default: repo:reno-vic@196050421/Clinicflow@1516605534
+    Description: The immutable subject prefix returned by the GitHub repository OIDC settings.
+    AllowedPattern: 'repo:[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+'
   DeleteAtUtc:
     Type: String
     Description: UTC date and time without the Z suffix, 21 days after provisioning starts.
@@ -60,7 +61,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub: !Sub ${GitHubSubjectPrefix}:ref:refs/heads/main
       Policies:
         - PolicyName: DeployClinicflow
           PolicyDocument:

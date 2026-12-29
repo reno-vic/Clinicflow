@@ -85,7 +85,9 @@ python -m pytest -q -W error
 
 ## Deployment and CI/CD
 
-**Public application URL** — pending the first AWS deployment.
+**Public application URL** — [Clinicflow Swagger UI](https://44.196.65.89/docs).
+This assessment deployment is scheduled for deletion on **19 January 2027 at
+19:56 Nairobi time**.
 
 GitHub Actions runs lint, formatting, PostgreSQL integration tests, a Docker
 build, and AWS template validation on every PR and on `main`. Require pull
@@ -111,7 +113,7 @@ charges handled by the account's billing settings.
    `-ConfigureGitHub` switch sets that variable.
 3. Run the **CI** workflow once on `main` using **Run workflow**. Future merges
    deploy automatically. Use the URL from the successful job summary to try
-   the booking flow in Swagger and record the public URL in this README.
+   the booking flow in Swagger.
 
 See the [AWS setup walkthrough](infra/aws/README.md) for the equivalent console steps.
 
@@ -132,5 +134,5 @@ answer needs the submitter's own examples.
 
 1. **Where AI was used.** AI helped interpret the brief, compare ways of modeling availability, draft the design, implement and test the API, and prepare the deployment configuration and documentation.
 2. **Where a suggestion helped.** When I asked what would happen if people requested “an unoccupied slot at the exact same time, and exact millisecond,” AI clarified that the database arbitrates the doctor and scheduled start regardless of request arrival time. The concurrent test checks that one of three requests gets `201` and the other two get `409`.
-3. **Where the output was incomplete.** The first AI-generated test dependency list used `httpx`. The first test run surfaced a deprecation warning from Starlette's test client. We changed the test dependency to `httpx2` and reran the suite with warnings treated as errors.
+3. **Where the output was incomplete.** The first AWS trust policy expected GitHub's older repository-name-only OIDC subject. The test job passed, but the live deployment failed when AWS tried to authorize it. GitHub's repository settings showed that this repo sends an immutable subject containing the owner and repository IDs. We updated the policy to match the exact `main` subject.
 4. **Decisions I made independently.** Submitter to supply two real decisions and why they trusted their own judgment.

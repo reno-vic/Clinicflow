@@ -86,8 +86,11 @@ if ! run_api clinicflow-api unless-stopped || ! wait_for_api clinicflow-api; the
     exit 1
 fi
 
-if ! docker container inspect clinicflow-proxy >/dev/null 2>&1; then
-    cat >/etc/clinicflow/Caddyfile <<CADDY
+cat >/etc/clinicflow/Caddyfile <<CADDY
+{
+    default_sni $public_ip
+}
+
 https://$public_ip {
     tls {
         issuer acme {
@@ -98,13 +101,16 @@ https://$public_ip {
     reverse_proxy clinicflow-api:8000
 }
 CADDY
-    chmod 0644 /etc/clinicflow/Caddyfile
+chmod 0644 /etc/clinicflow/Caddyfile
+
+if ! docker container inspect clinicflow-proxy >/dev/null 2>&1; then
     docker run --detach --name clinicflow-proxy --network clinicflow --restart unless-stopped \
         --publish 80:80 --publish 443:443 \
         --volume /etc/clinicflow/Caddyfile:/etc/caddy/Caddyfile:ro \
         --volume clinicflow-tls:/data caddy:2.11.9-alpine
 else
     docker start clinicflow-proxy >/dev/null
+    docker exec clinicflow-proxy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 fi
 
 docker rm clinicflow-previous >/dev/null 2>&1 || true

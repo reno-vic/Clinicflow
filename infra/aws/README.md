@@ -13,7 +13,7 @@ deletes the demo stack 21 days after provisioning starts.
 | [`demo.yml`](demo.yml) | Creates EC2, private RDS PostgreSQL, the database secret, the ECR image repository, the firewall settings, and the public Elastic IP. The database, backups, images and EC2 disk are configured for cleanup with the stack. |
 | [`setup.ps1`](setup.ps1) | Checks AWS access, selects two subnets in different Availability Zones, checks PostgreSQL availability, and ensures GitHub's OIDC provider exists. It creates the control stack and verifies the schedule before it creates the demo stack. It can also set the GitHub repository variable. |
 | [`release.sh`](release.sh) | Runs in GitHub Actions. It checks that the commit is current and the demo is within its lifetime, publishes the image, submits an SSM command, and waits for public HTTPS readiness. |
-| [`deploy.sh`](deploy.sh) | Runs on EC2 through Systems Manager. It reads the database secret, tests the candidate container against PostgreSQL, replaces the running container, and runs Caddy to obtain and renew the HTTPS certificate. |
+| [`deploy.sh`](deploy.sh) | Runs on EC2 through Systems Manager. It reads the database secret, tests the candidate container against PostgreSQL, replaces the running container, and configures Caddy to obtain, serve, and renew the public IP certificate. |
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | Runs tests on PRs and on `main`. A successful run on `main` can deploy. PR runs have no AWS deployment permissions. |
 | [`.gitattributes`](../../.gitattributes) | Keeps the AWS Bash scripts in LF format when checked out on Windows. |
 
@@ -54,9 +54,10 @@ of the two CloudFormation templates.
 2. **Create the control stack first.** In CloudFormation in **US East (N.
    Virginia)**, choose **Create stack → With new resources → Upload a template
    file** and upload `control.yml`. Name the stack `clinicflow-control`, leave
-   the demo stack name as `clinicflow-demo`, set the GitHub repository, and set
-   `DeleteAtUtc` to 21 days ahead in UTC without a trailing `Z`. Acknowledge
-   the IAM resources when prompted.
+   the demo stack name as `clinicflow-demo`, keep the repository's immutable
+   `GitHubSubjectPrefix`, and set `DeleteAtUtc` to 21 days ahead in UTC without
+   a trailing `Z`. Acknowledge the IAM resources when prompted.
+   [GitHub immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
 3. **Check the timer.** In **Amazon EventBridge → Scheduler → Schedules**, open
    `clinicflow-demo-delete` in group `clinicflow-demo-expiry`. Confirm that it
    is enabled, uses UTC, and targets CloudFormation `DeleteStack` with
