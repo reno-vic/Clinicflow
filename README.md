@@ -113,6 +113,8 @@ charges handled by the account's billing settings.
    deploy automatically. Use the URL from the successful job summary to try
    the booking flow in Swagger and record the public URL in this README.
 
+See the [AWS setup walkthrough](infra/aws/README.md) for the equivalent console steps.
+
 ### Automatic teardown
 
 EventBridge Scheduler runs once, 21 days after provisioning starts. It requests
