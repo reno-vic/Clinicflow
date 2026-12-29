@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,3 +44,28 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://clinicflow:clinicflow@localhost:${{ job.services.postgres.ports[5432] }}/clinicflow_test
       - run: docker build -t clinicflow:ci .
+      - run: python -m pip install cfn-lint==1.64.0
+      - run: cfn-lint -r us-east-1 -t infra/aws/control.yml infra/aws/demo.yml
+      - run: |
+          bash -n infra/aws/deploy.sh
+          bash -n infra/aws/release.sh
+
+  deploy:
+    name: Deploy to AWS
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: clinicflow-aws-demo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          aws-region: us-east-1
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      - run: bash infra/aws/release.sh

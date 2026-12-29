@@ -18,7 +18,7 @@ Clinicflow is a REST API for a five-doctor clinic. It shows patients the availab
 - FastAPI exposes the REST API and interactive OpenAPI documentation. The HTTP layer validates request shape and maps booking errors to HTTP responses. The booking service applies the same slot rules to creation and rescheduling.
 - PostgreSQL stores schedules and appointments. A partial unique index on doctor ID and scheduled appointment start applies only to active appointments. When two requests claim the same slot, PostgreSQL coordinates their writes. If one transaction commits, the other receives a conflict even if both requests arrived in the same millisecond or reached different API instances. If the first transaction rolls back, the other can claim the slot.
 - Rescheduling locks the appointment row and updates its start time in a single transaction. If the new slot is taken, rolling back leaves the original booking intact. Cancelling records the reason and time in a single guarded update, which releases the slot while preserving history. An index supports upcoming appointments ordered by start time for a patient.
-- Versioned SQL initializes the database on startup. An advisory lock serializes migration execution across instances. The deployment plan uses Render for the application and PostgreSQL and GitHub Actions for PR tests and deployments from merges into `main`.
+- Versioned SQL initializes the database on startup. An advisory lock serializes migration execution across instances. The deployment uses EC2 for the API, private RDS for PostgreSQL, and GitHub Actions for PR tests and deployment from `main`.
 
 ### Decisions and trade-offs
 
@@ -85,20 +85,45 @@ python -m pytest -q -W error
 
 ## Deployment and CI/CD
 
-**Public application URL** — pending the first Render deployment.
+**Public application URL** — pending the first AWS deployment.
 
-GitHub Actions runs lint, formatting, PostgreSQL integration tests, and a Docker
-build for every PR and for commits that land on `main`. Render's Blueprint
-configures a Docker web service, a managed PostgreSQL database reachable on
-Render's private network, and a readiness check at `/health`.
+GitHub Actions runs lint, formatting, PostgreSQL integration tests, a Docker
+build, and AWS template validation on every PR and on `main`. Require pull
+requests and the **PostgreSQL integration tests** check on `main`. After a merge,
+the deploy job uses GitHub OIDC to get temporary AWS credentials, publishes the
+commit's image to ECR, deploys it to EC2 with Systems Manager, and checks public
+HTTPS at `/health`. The EC2 host renews its IP certificate through Caddy.
 
-Connect the GitHub repository to a Render Blueprint on `main`. Enable branch
-protection on `main` with pull requests required and the **PostgreSQL integration
-tests** check required. Render's **After CI Checks Pass** setting deploys the
-merged commit after the `main` checks pass. After provisioning, open the
-assigned public URL, verify `/health` and the Swagger demo, and record the URL here.
-The Blueprint uses a free PostgreSQL instance for the assessment. Check the
-instance's expiry date in Render before submitting. [Render deployment settings](https://render.com/docs/deploys) · [Render free-instance limits](https://render.com/docs/free)
+### Provision the AWS demo
+
+The setup uses `us-east-1`, one `t3.micro`, one private Single-AZ `db.t4g.micro`
+with PostgreSQL 17, and one Elastic IP. On a Paid AWS account, the resources
+consume eligible promotional credit, with any applicable taxes or uncovered
+charges handled by the account's billing settings.
+
+1. With AWS CLI v2, sign in using `aws login --profile clinicflow --region us-east-1`.
+   The AWS account needs an existing default VPC in that region and a role that
+   can create the CloudFormation resources.
+2. From PowerShell, run `./infra/aws/setup.ps1`. The script creates and verifies
+   the deletion schedule before starting the billable demo stack. Copy the
+   printed role ARN into the repository's Actions variable
+   `AWS_DEPLOY_ROLE_ARN`. If GitHub CLI is signed in, the script's
+   `-ConfigureGitHub` switch sets that variable.
+3. Run the **CI** workflow once on `main` using **Run workflow**. Future merges
+   deploy automatically. Use the URL from the successful job summary to try
+   the booking flow in Swagger and record the public URL in this README.
+
+See the [AWS setup walkthrough](infra/aws/README.md) for the equivalent console steps.
+
+### Automatic teardown
+
+EventBridge Scheduler runs once, 21 days after provisioning starts. It requests
+deletion of the dedicated `clinicflow-demo` stack. That removes the EC2 host and
+its disk, Elastic IP, ECR images, the database secret, and RDS with the synthetic
+bookings. The database has an explicit delete policy and creates no final
+snapshot. The control stack contains the schedule and IAM identities, separate
+from the resources it deletes. Later GitHub runs skip deployment when the demo
+has expired or the stack has been removed. [AWS scheduling](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html#one-time) · [CloudFormation deletion policies](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html)
 
 ## AI reflection
 
