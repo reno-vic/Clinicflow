@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!requirements.txt
+!clinicflow/
+!clinicflow/**
+**/__pycache__/
