@@ -59,11 +59,13 @@ ID `1`, `2`, or `3`.
 | 4 | Dr. David Mwangi | 13:00–17:00 |
 | 5 | Dr. Esther Njeri | 08:00–15:00 |
 
-1. In Swagger, call `GET /doctors/{doctor_id}/availability` with doctor `1` and an upcoming weekday in `YYYY-MM-DD` format.
+1. In Swagger, call `GET /doctors/{doctor_id}/availability` with doctor `1` and a future weekday in `YYYY-MM-DD` format. Pick a date with two slots comfortably more than one hour away so you have time to complete the walkthrough.
 2. Copy a returned `start_at` into `POST /appointments` with `doctor_id: 1` and `patient_id: 1`. The API returns `201` and the appointment ID. Appointment timestamps are returned in UTC.
 3. Call `GET /patients/1/appointments` to find the booking. Call availability again to see that its original slot is occupied.
-4. Call `PATCH /appointments/{appointment_id}/reschedule` with a different available `start_at`. The original slot becomes available. The appointment keeps its ID, doctor, and patient.
-5. Call `PATCH /appointments/{appointment_id}/cancel` with `{"reason":"Demo cancellation"}`. Verify that the new slot is available and that the patient list no longer includes the appointment.
+4. Call `PATCH /appointments/{appointment_id}/reschedule` with a different available `start_at`. The original slot is released. The appointment keeps its ID, doctor, and patient.
+5. Call `PATCH /appointments/{appointment_id}/cancel` with `{"reason":"Demo cancellation"}`. Verify that the new slot was released and that the patient list no longer includes the appointment.
+
+Released slots appear in availability while their start is at least one hour away.
 
 The API returns `404` for missing records, `422` for invalid inputs or slot times, and
 `409` when the requested change conflicts with a booking or appointment state.
