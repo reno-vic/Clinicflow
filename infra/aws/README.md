@@ -54,9 +54,10 @@ of the two CloudFormation templates.
 2. **Create the control stack first.** In CloudFormation in **US East (N.
    Virginia)**, choose **Create stack → With new resources → Upload a template
    file** and upload `control.yml`. Name the stack `clinicflow-control`, leave
-   the demo stack name as `clinicflow-demo`, set the GitHub repository, and set
-   `DeleteAtUtc` to 21 days ahead in UTC without a trailing `Z`. Acknowledge
-   the IAM resources when prompted.
+   the demo stack name as `clinicflow-demo`, keep the repository's immutable
+   `GitHubSubjectPrefix`, and set `DeleteAtUtc` to 21 days ahead in UTC without
+   a trailing `Z`. Acknowledge the IAM resources when prompted.
+   [GitHub immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
 3. **Check the timer.** In **Amazon EventBridge → Scheduler → Schedules**, open
    `clinicflow-demo-delete` in group `clinicflow-demo-expiry`. Confirm that it
    is enabled, uses UTC, and targets CloudFormation `DeleteStack` with

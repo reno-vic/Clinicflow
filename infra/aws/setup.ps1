@@ -88,8 +88,7 @@ if ($oidcArn -notin $providers) {
 $deleteAt = [DateTime]::UtcNow.AddDays(21).ToString('yyyy-MM-ddTHH:mm:ss')
 Invoke-ClinicflowAws @('cloudformation', 'deploy', '--stack-name', $controlStack,
     '--template-file', (Join-Path $PSScriptRoot 'control.yml'), '--capabilities', 'CAPABILITY_IAM',
-    '--parameter-overrides', "DemoStackName=$demoStack", "GitHubRepository=$repository",
-    "DeleteAtUtc=$deleteAt") | Write-Host
+    '--parameter-overrides', "DemoStackName=$demoStack", "DeleteAtUtc=$deleteAt") | Write-Host
 
 $schedule = Invoke-ClinicflowAws @('scheduler', 'get-schedule', '--group-name', "$demoStack-expiry",
     '--name', "$demoStack-delete", '--output', 'json') | ConvertFrom-Json
