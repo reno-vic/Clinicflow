@@ -57,7 +57,8 @@ if ($subnetIds.Count -ne 2) {
 $engineJson = Invoke-ClinicflowAws @('rds', 'describe-db-engine-versions',
     '--engine', 'postgres', '--query', "DBEngineVersions[?starts_with(EngineVersion, '17.')].EngineVersion",
     '--output', 'json')
-$postgresVersion = $engineJson | ConvertFrom-Json | Where-Object { $_ -match '^17\.[0-9]+$' } |
+$engineVersions = $engineJson | ConvertFrom-Json
+$postgresVersion = $engineVersions | Where-Object { $_ -match '^17\.[0-9]+$' } |
     Sort-Object { [version]$_ } -Descending | Select-Object -First 1
 if (-not $postgresVersion) {
     throw "No PostgreSQL 17 minor version was returned for $region."
