@@ -101,7 +101,7 @@ The [AWS setup guide](infra/aws/README.md) covers provisioning and automatic del
 
 ## Section 4 · AI reflection
 
-1. **How I used AI.** I used AI to compare storing appointment slots in advance with generating them from each doctor’s weekly hours. It helped me implement the FastAPI endpoints and write PostgreSQL integration tests for double bookings, cancellations and rescheduling. I also used it to configure GitHub Actions, diagnose an AWS deployment failure and help draft this reflection.
+1. **How I used AI.** I used AI to help me understand the requirements, explore design options and weigh their trade-offs. It also helped me write and test the code, troubleshoot issues, set up deployment and CI/CD, and prepare the documentation and this reflection.
 
 2. **A suggestion that improved the design.**
 
