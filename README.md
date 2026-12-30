@@ -19,19 +19,19 @@ Use synthetic data only. The AWS demo is scheduled for deletion on **19 January 
 
 ### Components
 
-- FastAPI exposes the REST API and interactive OpenAPI documentation. The HTTP layer validates request shape and maps booking errors to HTTP responses. The booking service applies the same slot rules to creation and rescheduling.
+- I chose FastAPI because its typed request models handle input validation and generate OpenAPI documentation. Swagger UI lets reviewers test the entire booking flow in a browser without a separate frontend. The booking service applies the same slot rules to creation and rescheduling.
 - PostgreSQL stores schedules and appointments. A partial unique index on doctor ID and scheduled appointment start applies only to active appointments. When two requests claim the same slot, PostgreSQL coordinates their writes. If one transaction commits, the other receives a conflict even if both requests arrived in the same millisecond or reached different API instances. If the first transaction rolls back, the other can claim the slot.
 - Rescheduling locks the appointment row and updates its start time in a single transaction. If the new slot is taken, rolling back leaves the original booking intact. Cancelling records the reason and time in a single guarded update, which releases the slot while preserving history. An index supports upcoming appointments ordered by start time for a patient.
-- Versioned SQL initializes the database on startup. An advisory lock serializes migration execution across instances. The deployment uses EC2 for the API, private RDS for PostgreSQL, and GitHub Actions for PR tests and deployment from `main`.
+- Versioned SQL initializes the database on startup. A PostgreSQL advisory lock ensures only one instance runs migrations at a time.
 
 ### Decisions and trade-offs
 
-- The clinic operates in `Africa/Nairobi`. An availability date is a Nairobi calendar date. Booking timestamps include an explicit UTC offset, and PostgreSQL stores the corresponding instant. A slot can be booked exactly one hour from the current time. Availability applies the same cutoff and reflects bookings at the time of the query. The booking response decides whether a slot was claimed.
+- The clinic operates in `Africa/Nairobi`. Availability uses Nairobi calendar dates. Booking requests include a UTC offset, and appointment responses use UTC.
+- I implemented the one-hour bonus rule for both booking and rescheduling. At 09:00, a 10:00 start is allowed and a 09:30 start is too soon. Availability uses the same cutoff so patients see eligible slots. Checking availability does not reserve a slot.
 - A reschedule moves the same appointment to another slot with the same doctor and patient. Requesting its existing slot returns a conflict. A cancellation can be recorded after the scheduled start. The upcoming list includes future active appointments, including those already within the one-hour booking window.
-- The four required booking endpoints and the bonus patient list make up the business API. Reviewers can run the whole booking flow in Swagger UI. The seeded roster and working hours provide the inputs for availability.
 - Weekly hours are seeded and read-only through the API. The demo models one continuous shift per doctor per day and has no schedule exceptions, holidays, or split shifts. Booking starts are aligned to the shift opening, and a full slot must fit before closing.
 - This is a public assessment demo with synthetic records. The API assumes a trusted caller and accepts a patient ID. Production use requires patient authentication, resource-level authorization, and a policy for personal data in cancellation reasons.
-- PostgreSQL adds a service to run locally, but gives us transactional updates and a single concurrency guarantee for all API replicas. Generating slots on request keeps recurring hours compact for five doctors. Connection pooling and indexes support more doctors and traffic without materializing future slots.
+- I chose PostgreSQL for transactions and partial unique indexes. It adds a service to run locally, but the same constraint protects bookings even if the API grows to several instances. For five doctors, generating slots on demand avoids storing future slots or running a scheduling job. Each request needs only one doctor's hours and the bookings for that day.
 
 ## Section 2 · Running and testing the API
 
@@ -91,6 +91,8 @@ python -m pytest -q -W error
 
 ## Section 3 · Deployment and CI/CD
 
+I chose AWS so the demo could stay running between reviews. One EC2 instance hosts the API container, and RDS manages PostgreSQL on a private network. Keeping both running costs money even when idle, so the demo uses a scheduled 21-day cleanup.
+
 [GitHub Actions](.github/workflows/ci.yml) runs Ruff, the PostgreSQL integration tests, a Docker build and infrastructure checks on every pull request. The test job must pass before merging into `main`.
 
 A merge into `main` runs the checks again. On success, GitHub Actions uses temporary AWS credentials through OIDC, pushes the image to Amazon ECR and deploys it to EC2 through Systems Manager. The deployment verifies [the public health endpoint](https://44.196.65.89/health), which queries PostgreSQL on private Amazon RDS.
@@ -100,6 +102,8 @@ The [AWS setup guide](infra/aws/README.md) covers provisioning and automatic del
 ## Section 4 · AI reflection
 
 1. **How I used AI.** I used AI to compare ways of modelling doctor availability, document the design, implement the API and tests, and set up AWS and GitHub Actions. I also used it to review the assessment requirements and help draft this reflection.
-2. **A suggestion that improved the design.** I asked what would happen if several people requested “an unoccupied slot at the exact same time, and exact millisecond”. The explanation helped me distinguish the time a request arrives from the appointment start. A partial unique index on the doctor and scheduled start lets PostgreSQL enforce one active booking per slot. The [concurrency test](tests/test_booking.py) sends three simultaneous requests and checks for one `201` and two `409` responses.
+2. **A suggestion that improved the design.** I asked what would happen if several people requested “an unoccupied slot at the exact same time, and exact millisecond”. AI explained why checking availability alone could let all three requests see a free slot. The suggested PostgreSQL index protects the doctor and appointment start regardless of when requests arrive. The [concurrency test](tests/test_booking.py) checks that three simultaneous requests produce one `201` and two `409` responses.
 3. **An error I caught.** I saw `AssumeRoleWithWebIdentity` fail in the deployment logs even though the tests had passed. The AI-generated AWS trust policy assumed GitHub identified the repository by name alone. With AI assistance, I checked the repository’s OIDC settings and found that GitHub included numeric owner and repository IDs too. We corrected the policy to match the exact identity for `main` and verified the [successful deployment](https://github.com/reno-vic/Clinicflow/actions/runs/52573292615).
-4. **Decisions I made independently.** Submitter to supply two real decisions and why they trusted their own judgment.
+4. **Two decisions I made independently.**
+   - **Keep the same doctor when rescheduling.** I based this on what the patient chose when booking. A patient moving a visit from Tuesday to Thursday still expects to see the doctor they picked. Changing doctors requires a fresh booking so the patient explicitly chooses the new doctor and time.
+   - **Use GitHub Actions.** I based this choice on the two events the assessment called for. The pull request is where I want to see test results before merging. Once the change reaches `main`, I want to follow that commit through deployment. GitHub Actions puts both checks in the repository where I review the code.
