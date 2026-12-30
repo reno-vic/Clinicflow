@@ -101,8 +101,18 @@ The [AWS setup guide](infra/aws/README.md) covers provisioning and automatic del
 
 ## Section 4 · AI reflection
 
-1. **How I used AI.** I used AI to compare ways of modelling doctor availability, document the design, implement the API and tests, and set up AWS and GitHub Actions. I also used it to review the assessment requirements and help draft this reflection.
-2. **A suggestion that improved the design.** I asked what would happen if several people requested “an unoccupied slot at the exact same time, and exact millisecond”. AI explained why checking availability alone could let all three requests see a free slot. The suggested PostgreSQL index protects the doctor and appointment start regardless of when requests arrive. The [concurrency test](tests/test_booking.py) checks that three simultaneous requests produce one `201` and two `409` responses.
+1. **How I used AI.** I used AI to compare storing appointment slots in advance with generating them from each doctor’s weekly hours. It helped me implement the FastAPI endpoints and write PostgreSQL integration tests for double bookings, cancellations and rescheduling. I also used it to configure GitHub Actions, diagnose an AWS deployment failure and help draft this reflection.
+
+2. **A suggestion that improved the design.**
+
+   While designing the booking system, I asked AI, “What happens if multiple patients attempt to book the same available slot at exactly the same millisecond?”
+
+   AI explained that checking availability before inserting an appointment could introduce a race condition, where multiple requests see the same slot as available before any of them completes the booking.
+
+   It suggested implementing a PostgreSQL partial unique index on `doctor_id` and `start_at` for active appointments. This allows the database to enforce a single active booking per slot, even when multiple requests arrive simultaneously. Excluding cancelled appointments from the index also allows released slots to be booked again.
+
+   I verified this through a [concurrency test](tests/test_booking.py) that sends three simultaneous booking requests for the same slot. One succeeds with `201 Created`, while the other two receive `409 Conflict`.
+
 3. **An error I caught.** I saw `AssumeRoleWithWebIdentity` fail in the deployment logs even though the tests had passed. The AI-generated AWS trust policy assumed GitHub identified the repository by name alone. With AI assistance, I checked the repository’s OIDC settings and found that GitHub included numeric owner and repository IDs too. We corrected the policy to match the exact identity for `main` and verified the [successful deployment](https://github.com/reno-vic/Clinicflow/actions/runs/52573292615).
 4. **Two decisions I made independently.**
    - **Keep the same doctor when rescheduling.** I based this on what the patient chose when booking. A patient moving a visit from Tuesday to Thursday still expects to see the doctor they picked. Changing doctors requires a fresh booking so the patient explicitly chooses the new doctor and time.
