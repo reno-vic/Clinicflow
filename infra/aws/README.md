@@ -5,6 +5,21 @@ Amazon RDS in US East (N. Virginia). A GitHub Actions job publishes the app to
 Amazon ECR and deploys it through Systems Manager. An EventBridge schedule
 deletes the demo stack 21 days after provisioning starts.
 
+## Cost and automatic cleanup
+
+The demo runs in `us-east-1` on a `t3.micro` EC2 instance and a Single-AZ
+`db.t4g.micro` RDS instance with one public Elastic IP attached to EC2.
+On a paid AWS account, eligible usage draws on available promotional credits.
+Uncovered usage and applicable taxes can still incur charges.
+
+EventBridge Scheduler requests deletion of the `clinicflow-demo` stack.
+This removes the EC2 host and disk, Elastic IP, ECR images, database secret
+and RDS database. All synthetic bookings are discarded without a final
+snapshot. The separate `clinicflow-control` stack holds the schedule and IAM
+roles. Deployments skip an expired or missing demo stack.
+See [AWS scheduling](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html#one-time)
+and [CloudFormation deletion policies](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html).
+
 ## What each file does
 
 | File | Purpose |
